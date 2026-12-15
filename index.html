@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#3a2519">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DediPro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>DediPro</title>
+<meta name="claude:search" content="Kleine Web-App für Hobby-BaristInnen, die Espresso-Bezüge reproduzierbar macht. Man wählt Setup aus Maschine und Mühle, Zubereitungsart und Bohne, bekommt Startwerte für Dosis, Ausbeute, Zeit, Mahlgrad und Temperatur, trägt die Ist-Werte ein und bewertet den Geschmack mit Daumen hoch oder runter. Bei Daumen runter schlägt die App eine Änderung für den nächsten Bezug vor. Mit Timer und Ratio-Rechner. Brew-Log, Espresso-Tagebuch, Dial-in-Helfer.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fcfaf8,#15100c);--ink:light-dark(#2b1e16,#f2e9e1);--muted:light-dark(#6e5d52,#b9a797);--line:light-dark(#e7ddd4,#382a20);--panel:light-dark(#f6f0ea,#201812);--band:light-dark(#3a2519,#0d0806);--crema:#c9a27e;--acc:light-dark(#6b4226,#c89b74);--focus:light-dark(#6b4226,#e0c3a3);--good:light-dark(#3d6b3f,#9cc69a);--bad:light-dark(#9e2f25,#eb978d);--on:light-dark(#fff,#15100c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+header :focus-visible,.recipe :focus-visible{outline-color:#e0c3a3}
+label{display:block;font-size:14px;color:var(--muted)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.scroll{overflow-x:auto}
+.small{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+header{background:var(--band);color:#f6ede4;padding:calc(24px + env(safe-area-inset-top)) 0 0}
+header h1{font-size:clamp(32px,6vw,48px);font-weight:800;letter-spacing:-.02em}
+header p{margin:6px 0 18px;color:#d9c7b8;max-width:60ch}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{color:#f6ede4;text-decoration:none;padding:12px 16px;border-radius:8px 8px 0 0;min-height:44px;font-weight:600}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap">
+<h1>DediPro</h1>
+<p>Espresso reproduzierbar machen: Setup und Bohne wählen, Startwerte bekommen, Ist-Werte eintragen, Daumen hoch oder runter.</p>
+<nav aria-label="Bereiche"><a href="#bezug">Bezug</a><a href="#verlauf">Verlauf</a><a href="#setups">Setups</a><a href="#bohnen">Bohnen</a></nav>
+</div></header>
+
+<style>
+main{padding:24px 0 calc(48px + env(safe-area-inset-bottom))}
+section[hidden]{display:none}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-bottom:20px}
+.recipe{background:var(--band);color:#f6ede4;border-radius:14px;padding:20px}
+.recipe .src{color:var(--crema);font-size:14px;margin-bottom:12px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:16px}
+.nums b{display:block;font-size:clamp(28px,5vw,40px);line-height:1;font-weight:800}
+.nums span{font-size:13px;color:#d9c7b8}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;margin-top:20px;align-items:start}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--panel)}
+.card h2{font-size:20px;margin-bottom:12px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+.bar{position:relative;height:28px;border-radius:6px;background:var(--line);margin:14px 0 4px}
+.bar .zone{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--good) 35%,transparent);border-radius:6px}
+.bar .mark{position:absolute;top:-4px;bottom:-4px;width:4px;background:var(--acc);border-radius:2px;transform:translateX(-2px)}
+.barlab{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.thumbs{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.thumbs button{display:flex;align-items:center;gap:8px;font-size:18px;padding:12px 22px}
+.thumbs svg{width:26px;height:26px}
+.thumbs .down svg{transform:rotate(180deg)}
+.thumbs .up[aria-pressed=true]{background:var(--good);border-color:var(--good);color:var(--on)}
+.thumbs .down[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--on)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.err{color:var(--bad);font-size:14px;margin:4px 0 0}
+.timer,.calc{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0 0}
+.calc p{margin:0;flex:1 1 220px}
+.tm{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;min-width:5.5ch}
+button:disabled{opacity:.55;cursor:not-allowed}
+[aria-invalid=true]{border-color:var(--bad);border-width:2px}
+.sugg{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.sugg li{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.sugg label{display:flex;gap:10px;color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+.sugg input{width:22px;min-height:22px;flex:none}
+.sugg p{margin:4px 0 0 32px;font-size:14px;color:var(--muted)}
+.sugg .info{border-style:dashed}
+.ok{color:var(--good);font-weight:600}
+.note{border-left:4px solid var(--crema);padding:6px 12px;margin:12px 0;font-size:14px}
+</style>
+<main><div class="wrap">
+
+<section id="v-bezug" aria-labelledby="h-bezug">
+<h2 id="h-bezug" style="font-size:28px;margin-bottom:14px">Neuer Bezug</h2>
+<div class="pick">
+<div><label for="p-setup">Setup</label><select id="p-setup"></select></div>
+<div><label for="p-method">Zubereitung</label><select id="p-method"></select></div>
+<div><label for="p-bean">Bohne</label><select id="p-bean"></select></div>
+</div>
+<div class="recipe" id="recipe" aria-live="polite"></div>
+<div class="cols">
+<div class="card"><h2>Ist-Werte eintragen</h2><div id="actual"></div></div>
+<div class="card" id="rate"><h2>Wie hat es geschmeckt?</h2><p class="small">Erst Bezug abschließen, dann bewerten.</p></div>
+</div>
+</section>
+
+<style>
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+.r1{color:var(--good);font-weight:700}.r-1{color:var(--bad);font-weight:700}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+.toolbar>div{flex:1 1 200px}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+</style>
+<section id="v-verlauf" hidden aria-labelledby="h-verlauf">
+<h2 id="h-verlauf" style="font-size:28px;margin-bottom:14px">Verlauf</h2>
+<div class="toolbar"><div><label for="f-setup">Setup filtern</label><select id="f-setup"></select></div><div><label for="f-bean">Bohne filtern</label><select id="f-bean"></select></div></div>
+<div class="scroll" id="hist"></div>
+</section>
+
+<section id="v-setups" hidden aria-labelledby="h-setups">
+<h2 id="h-setups" style="font-size:28px;margin-bottom:6px">Setups</h2>
+<p class="small" style="margin-top:0">Ein Setup ist die Kombination aus Maschine und Mühle. Zukünftig stellt sich jede Person ihr Setup selbst zusammen.</p>
+<div class="list" id="setups"></div>
+<div class="row"><button data-act="add-setup">Neues Setup</button></div>
+<div class="card" style="margin-top:28px"><h2>Daten teilen und sichern</h2>
+<p class="small">Die Daten liegen nur in diesem Browser. Zum Teilen mit einer anderen Person oder einem anderen Gerät: Export kopieren und dort einfügen.</p>
+<div class="row"><button data-act="export">Export kopieren</button><button data-act="reset">Beispieldaten wiederherstellen</button></div>
+<label for="io" style="margin-top:12px">Export bzw. Import (JSON)</label><textarea id="io" rows="5" spellcheck="false"></textarea>
+<div class="row"><button data-act="import">Import übernehmen (ersetzt alles)</button></div>
+<p id="io-msg" class="small" aria-live="polite"></p></div>
+</section>
+
+<section id="v-bohnen" hidden aria-labelledby="h-bohnen">
+<h2 id="h-bohnen" style="font-size:28px;margin-bottom:14px">Bohnen</h2>
+<div class="list" id="beans"></div>
+<div class="row"><button data-act="add-bean">Neue Bohne</button></div>
+</section>
+<p class="small" style="margin-top:32px">Prototyp mit Beispieldaten. Vorschläge sind Faustregeln aus der Espresso-Praxis, keine Garantie für den Geschmack.</p>
+</div></main>
+
+<script>
+{
+const KEY='dedipro.v1';
+const METHODS={
+ espresso:{n:'Espresso',ratio:2,t:[25,32]},
+ ristretto:{n:'Ristretto',ratio:1.5,t:[20,28]},
+ lungo:{n:'Lungo',ratio:3,t:[30,40]},
+ americano:{n:'Americano',ratio:2,t:[25,32],water:true},
+ milch:{n:'Milchgetränk (Espresso-Basis)',ratio:2,t:[25,32]}
+};
+const TASTES=[['sauer','Sauer, spitz'],['bitter','Bitter, verbrannt'],['duenn','Wässrig, dünn'],['intensiv','Zu intensiv, schwer'],['trocken','Trocken, pelzig'],['flach','Flach, ohne Aroma']];
+const TEMP={pid:'Temperatur in °C regelbar',steps:'Temperatur in Stufen',none:'Temperatur nicht einstellbar'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const pad=n=>String(n).padStart(2,'0');
+const dayStr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return dayStr(d)};
+const ageDays=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);const r=new Date(y,m-1,d),n=new Date();n.setHours(0,0,0,0);return Math.round((n-r)/864e5)};
+const num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)?x:null};
+const f1=x=>x==null?'–':(Math.round(x*10)/10).toLocaleString('de-DE');
+const THUMB='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10v11H3V10h4zm2 11h8.5a2 2 0 0 0 2-1.6l1.4-7A2 2 0 0 0 18.9 10H14l.8-4.2a1.8 1.8 0 0 0-3-1.6L9 10v11z"/></svg>';
+
+function seed(){
+ const now=Date.now();
+ return {v:2,
+ setups:[
+  {id:'s-a',name:'Setup A',machine:"De'Longhi Dedica",grinder:'KitchenAid Artisan 5KCG8433E',gMin:1,gMax:70,gStep:1,finerLower:false,eMin:68,eMax:70,tempMode:'steps',tempSteps:3,tMin:88,tMax:96,dose:14,hardness:'',note:'Espresso meist bei 68–70.'},
+  {id:'s-b',name:'Setup B',machine:'Profitec GO',grinder:'Mühle (Modell folgt)',gMin:1,gMax:50,gStep:1,finerLower:true,eMin:null,eMax:null,tempMode:'pid',tempSteps:3,tMin:88,tMax:96,dose:18,hardness:'',note:''}],
+ beans:[
+  {id:'b-1',name:'Beispielbohne Brasilien',roaster:'Beispielrösterei',roast:'mittel',roastDate:daysAgo(14),note:'Beispieldaten'},
+  {id:'b-2',name:'Beispielbohne Äthiopien',roaster:'Beispielrösterei',roast:'hell',roastDate:daysAgo(30),note:'Beispieldaten'}],
+ shots:[
+  {id:'x1',ts:now-864e5*2,setupId:'s-a',method:'espresso',beanId:'b-1',r:{dose:14,yield:28,time:20,grind:68,temp:2},rating:-1,tastes:['sauer']},
+  {id:'x2',ts:now-864e5,setupId:'s-a',method:'espresso',beanId:'b-1',r:{dose:14,yield:28,time:27,grind:69,temp:2},rating:1,tastes:[]}],
+ next:{}};
+}
+function fix(d){
+ for(const s of d.setups){if(s.tMin==null)s.tMin=88;if(s.tMax==null)s.tMax=96;if(s.eMin===undefined)s.eMin=null;if(s.eMax===undefined)s.eMax=null}
+ d.next=d.next||{};d.v=2;return d}
+function valid(d){
+ const n=x=>typeof x==='number'&&isFinite(x);
+ return d&&Array.isArray(d.setups)&&Array.isArray(d.beans)&&Array.isArray(d.shots)
+  &&d.setups.every(s=>s&&s.id&&n(s.gMin)&&n(s.gMax)&&s.gMin<s.gMax&&TEMP[s.tempMode])
+  &&d.beans.every(b=>b&&b.id&&typeof b.name==='string')
+  &&d.shots.every(x=>x&&x.id&&x.setupId&&x.beanId&&METHODS[x.method]&&x.r&&n(x.r.dose)&&n(x.r.yield)&&n(x.r.time))}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(valid(d))return fix(d)}}catch(e){}return seed()}
+let S=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const setup=id=>S.setups.find(s=>s.id===id);
+const bean=id=>S.beans.find(b=>b.id===id);
+const keyOf=c=>`${c.setupId}|${c.method}|${c.beanId}`;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const LIM={dose:[5,30],yield:[5,120],time:[5,90],name:{setups:40,beans:60}};
+
+let cur={setupId:S.setups[0]?.id,method:'espresso',beanId:S.beans[0]?.id};
+let draft=null,lastShot=null,picked=new Set(),choice=null;
+
+function tempLabel(s,v){if(!s||s.tempMode==='none'||v==null)return '–';return s.tempMode==='pid'?`${f1(v)} °C`:`Stufe ${f1(v)}`}
+function defaults(s,m){
+ const M=METHODS[m],dose=s?.dose||16;
+ const lo=s?.eMin??s?.gMin,hi=s?.eMax??s?.gMax;
+ const r={dose,yield:Math.round(dose*M.ratio),time:Math.round((M.t[0]+M.t[1])/2),grind:s?Math.round((lo+hi)/2):10,temp:s?.tempMode==='pid'?clamp(93,s.tMin??88,s.tMax??96):s?.tempMode==='steps'?Math.ceil((s.tempSteps||3)/2):null};
+ if(M.water){r.water=120;r.waterTemp=85}
+ return r;
+}
+function resolve(c){
+ const s=setup(c.setupId),k=keyOf(c);
+ if(S.next[k])return{r:{...S.next[k]},src:'Übernommener Vorschlag aus deinem letzten Bezug'};
+ const same=S.shots.filter(x=>x.setupId===c.setupId&&x.method===c.method).sort((a,b)=>b.ts-a.ts);
+ const good=same.find(x=>x.beanId===c.beanId&&x.rating===1);
+ if(good)return{r:{...good.r},src:`Werte vom letzten guten Bezug (${new Date(good.ts).toLocaleDateString('de-DE')})`};
+ const any=same.find(x=>x.beanId===c.beanId)||same.find(x=>x.rating===1);
+ if(any)return{r:{...defaults(s,c.method),...any.r},src:any.beanId===c.beanId?'Werte vom letzten Bezug dieser Bohne, noch ohne Daumen hoch':'Werte von einer anderen Bohne, Mahlgrad vermutlich anpassen'};
+ return{r:defaults(s,c.method),src:'Startwerte nach Faustregel'};
+}
+
+function fillPickers(){
+ const opt=(arr,sel,lab)=>arr.map(a=>`<option value="${esc(a.id)}"${a.id===sel?' selected':''}>${esc(lab(a))}</option>`).join('');
+ if(!setup(cur.setupId))cur.setupId=S.setups[0]?.id;
+ if(!bean(cur.beanId))cur.beanId=S.beans[0]?.id;
+ $('#p-setup').innerHTML=opt(S.setups,cur.setupId,s=>`${s.name}: ${s.machine}`);
+ $('#p-method').innerHTML=Object.entries(METHODS).map(([k,m])=>`<option value="${k}"${k===cur.method?' selected':''}>${m.n}</option>`).join('');
+ $('#p-bean').innerHTML=opt(S.beans,cur.beanId,b=>b.name);
+ const all='<option value="">Alle</option>';
+ $('#f-setup').innerHTML=all+opt(S.setups,$('#f-setup').value,s=>s.name);
+ $('#f-bean').innerHTML=all+opt(S.beans,$('#f-bean').value,b=>b.name);
+}
+
+function renderBezug(){
+ const s=setup(cur.setupId),M=METHODS[cur.method],b=bean(cur.beanId);
+ if(!s||!b){$('#recipe').innerHTML='<p>Lege zuerst ein Setup und eine Bohne an.</p>';$('#actual').innerHTML='';return}
+ const {r,src}=resolve(cur);draft={...r};stopTimer(false);
+ const age=ageDays(b.roastDate);
+ const cells=[['Dosis',`${f1(r.dose)} g`],['Ausbeute',`${f1(r.yield)} g`],['Verhältnis',`1 : ${f1(r.yield/r.dose)}`],['Zeit',`${f1(r.time)} s`,`Ziel ${M.t[0]}–${M.t[1]} s`],['Mahlgrad',f1(r.grind),`Skala ${s.gMin}–${s.gMax}`],['Temperatur',tempLabel(s,r.temp)]];
+ if(M.water)cells.push(['Wasser',`${f1(r.water)} ml`,`${f1(r.waterTemp)} °C`]);
+ $('#recipe').innerHTML=`<div class="src">${esc(src)}</div><div class="nums">${cells.map(c=>`<div><span>${c[0]}</span><b>${c[1]}</b>${c[2]?`<span>${c[2]}</span>`:''}</div>`).join('')}</div>
+ <p class="small" style="color:#d9c7b8;margin:14px 0 0">${esc(s.machine)} · ${esc(s.grinder)} · ${esc(b.name)}${age!=null?` · geröstet vor ${age} Tagen`:''}</p>`;
+ const fld=(id,lab,val,step)=>`<div><label for="a-${id}">${lab}</label><input id="a-${id}" data-k="${id}" type="number" inputmode="decimal" step="${step}" value="${val??''}"></div>`;
+ let h=`<div class="fields">${fld('dose','Dosis (g)',r.dose,0.1)}${fld('yield','Ausbeute (g)',r.yield,0.1)}${fld('time','Zeit (s)',r.time,1)}${fld('grind','Mahlgrad',r.grind,s.gStep||1)}`;
+ if(s.tempMode!=='none')h+=fld('temp',s.tempMode==='pid'?'Temperatur (°C)':'Temperaturstufe',r.temp,s.tempMode==='pid'?0.5:1);
+ if(M.water)h+=fld('water','Wasser (ml)',r.water,5)+fld('waterTemp','Wassertemp. (°C)',r.waterTemp,1);
+ h+=`</div><div class="timer"><span id="tm" class="tm">0,0 s</span><button type="button" data-act="timer" id="tbtn">Timer starten</button></div>
+ <div class="calc"><p class="small" id="target"></p><button type="button" data-act="target" id="tgbtn">Ziel-Ausbeute übernehmen</button></div>
+ <div class="bar" aria-hidden="true"><div class="zone" id="zone"></div><div class="mark" id="mark"></div></div><div class="barlab"><span>0 s</span><span id="barinfo"></span><span>60 s</span></div>
+ <p class="small" id="ratio"></p><div class="row"><button class="primary" data-act="finish">Bezug abschließen</button></div>`;
+ $('#actual').innerHTML=h;
+ updateLive();
+}
+function updateLive(){
+ if(!draft)return;const M=METHODS[cur.method];
+ const z=$('#zone'),m=$('#mark');if(!z)return;
+ z.style.left=M.t[0]/60*100+'%';z.style.width=(M.t[1]-M.t[0])/60*100+'%';
+ m.style.left=clamp(draft.time||0,0,60)/60*100+'%';
+ const t=draft.time,inT=t>=M.t[0]&&t<=M.t[1];
+ $('#barinfo').textContent=t==null?'':inT?'im Zielbereich':t<M.t[0]?'zu schnell':'zu langsam';
+ $('#ratio').textContent=draft.dose&&draft.yield?`Verhältnis 1 : ${f1(draft.yield/draft.dose)} (Ziel 1 : ${f1(M.ratio)})`:'';
+ const tg=targetYield();$('#target').textContent=tg==null?'Für die Ziel-Ausbeute zuerst die Dosis eintragen.':`Ziel bei 1 : ${f1(M.ratio)}: ${f1(tg)} g in ${M.t[0]}–${M.t[1]} s`;
+ $('#tgbtn').disabled=tg==null;
+}
+function targetYield(){return draft?.dose?Math.round(draft.dose*METHODS[cur.method].ratio*10)/10:null}
+let tStart=null,tRaf=0;
+function stopTimer(write){
+ if(tStart==null)return;cancelAnimationFrame(tRaf);
+ const sec=(performance.now()-tStart)/1000;tStart=null;
+ if(write&&draft){const v=Math.round(sec);draft.time=v;$('#a-time').value=v;$('#tm').textContent=`${f1(Math.round(sec*10)/10)} s`;$('#tbtn').textContent='Timer neu starten';updateLive()}
+}
+function startTimer(){
+ tStart=performance.now();$('#tbtn').textContent='Timer stoppen';
+ const tick=()=>{const sec=(performance.now()-tStart)/1000;$('#tm').textContent=`${f1(Math.floor(sec*10)/10)} s`;if(draft){draft.time=sec;updateLive()}tRaf=requestAnimationFrame(tick)};tick();
+}
+
+function renderRate(){
+ const el=$('#rate');
+ if(!lastShot){el.innerHTML='<h2>Wie hat es geschmeckt?</h2><p class="small">Erst Bezug abschließen, dann bewerten.</p>';return}
+ const x=lastShot;
+ let h=`<h2>Wie hat es geschmeckt?</h2><div class="thumbs" role="group" aria-label="Bewertung"><button class="up" data-act="up" aria-pressed="${x.rating===1}">${THUMB} Passt</button><button class="down" data-act="down" aria-pressed="${x.rating===-1}">${THUMB} Passt nicht</button></div>`;
+ if(x.rating===1)h+='<p class="ok">Gespeichert. Diese Werte sind ab jetzt dein Startwert für diese Kombination.</p>';
+ if(x.rating===-1){
+  h+=`<p style="margin:8px 0 0">Was war nicht gut? (mehrere möglich)</p><div class="chips">${TASTES.map(([k,l])=>`<button data-act="taste" data-k="${k}" aria-pressed="${picked.has(k)}">${l}</button>`).join('')}</div>`;
+  const L=suggest(x);
+  if(L.length){
+   h+=`<p class="small" style="margin-top:0">Ändere möglichst nur eine Stellschraube pro Bezug, sonst weißt du nicht, was gewirkt hat.</p><ul class="sugg">${L.map((s,i)=>s.adj?`<li><label><input type="radio" name="sg" value="${i}"${choice===i?' checked':''}>${esc(s.t)}</label><p>${esc(s.why)}</p></li>`:`<li class="info"><b>${esc(s.t)}</b><p style="margin-left:0">${esc(s.why)}</p></li>`).join('')}</ul>
+   <div class="row"><button class="primary" data-act="apply">Als Startwert für den nächsten Bezug speichern</button></div><p id="apply-msg" class="ok" aria-live="polite"></p>`;
+  }
+ }
+ el.innerHTML=h;
+}
+
+function suggest(x){
+ const s=setup(x.setupId),M=METHODS[x.method],b=bean(x.beanId),r=x.r,out=[];
+ if(!s)return out;
+ const T=picked,st=s.gStep||1,fin=s.finerLower?-st:st;
+ const fast=r.time<M.t[0],slow=r.time>M.t[1];
+ const G=v=>clamp(v,s.gMin,s.gMax);
+ const pid=s.tempMode==='pid',tMin=pid?(s.tMin??88):1,tMax=pid?(s.tMax??96):(s.tempSteps||3),tStep=pid?2:1;
+ const tNew=d=>r.temp==null?null:clamp(r.temp+d*tStep,tMin,tMax);
+ const tLab=v=>pid?`${f1(Math.abs(v-r.temp))} °C`:'eine Stufe';
+ const grindTo=(d,t,why)=>{const n=G(r.grind+d);if(n!==r.grind)out.push({t:`${t} (Mahlgrad ${f1(r.grind)} → ${f1(n)})`,why,adj:{grind:n-r.grind}});return n!==r.grind};
+ const tempTo=(d,why)=>{if(s.tempMode==='none')return;const n=tNew(d);if(n==null||n===r.temp)return;out.push({t:`Temperatur um ${tLab(n)} ${d>0?'erhöhen':'senken'}`,why,adj:{temp:n-r.temp}})};
+ if(fast&&!grindTo(fin,'Feiner mahlen',`Der Durchlauf war mit ${f1(r.time)} s schneller als ${M.t[0]}–${M.t[1]} s. Zu schnell schmeckt häufig sauer und dünn.`)){
+  out.push({t:`Dosis erhöhen (${f1(r.dose)} g → ${f1(r.dose+0.5)} g)`,why:`Der Durchlauf war mit ${f1(r.time)} s zu schnell, und feiner geht es auf dieser Mühle nicht. Mehr Kaffee im Sieb bremst den Durchlauf.`,adj:{dose:.5}});
+  out.push({t:'Mühle steht auf der feinsten Stufe',why:'Die Skala ist am Ende. Viele Mühlen lassen sich innen feiner justieren; wie, steht in der Anleitung.',adj:null});
+ }
+ if(slow)grindTo(-fin,'Gröber mahlen',`Der Durchlauf war mit ${f1(r.time)} s langsamer als ${M.t[0]}–${M.t[1]} s. Zu langsam schmeckt häufig bitter.`);
+ if(T.has('sauer')&&!fast){
+  tempTo(1,'Sauer trotz passender Zeit deutet auf zu wenig Extraktion. Wärmeres Wasser löst mehr.');
+  out.push({t:`Ausbeute erhöhen (${f1(r.yield)} g → ${f1(r.yield+2)} g)`,why:'Längerer Bezug extrahiert mehr und nimmt Säure heraus.',adj:{yield:2}});
+ }
+ if(T.has('bitter')&&!slow){
+  tempTo(-1,'Bitter trotz passender Zeit deutet auf Überextraktion. Kühleres Wasser löst weniger Bitterstoffe.');
+  out.push({t:`Ausbeute verringern (${f1(r.yield)} g → ${f1(r.yield-2)} g)`,why:'Kürzerer Bezug lässt die späten, bitteren Anteile weg.',adj:{yield:-2}});
+ }
+ if(T.has('bitter')&&M.water)out.push({t:`Wasser für Americano kühler (${f1(r.waterTemp)} °C → ${f1(r.waterTemp-5)} °C)`,why:'Sehr heißes Wasser kann den Espresso im Americano bitterer wirken lassen.',adj:{waterTemp:-5}});
+ if(T.has('duenn')){
+  if(M.water)out.push({t:`Weniger Wasser (${f1(r.water)} ml → ${f1(r.water-20)} ml)`,why:'Der Americano wirkt mit weniger Wasser kräftiger.',adj:{water:-20}});
+  out.push({t:`Dosis erhöhen (${f1(r.dose)} g → ${f1(r.dose+0.5)} g)`,why:'Mehr Kaffee bei gleichem Verhältnis ergibt mehr Körper. Passt die Menge noch ins Sieb?',adj:{dose:.5,yield:1}});
+ }
+ if(T.has('intensiv')){
+  if(M.water)out.push({t:`Mehr Wasser (${f1(r.water)} ml → ${f1(r.water+20)} ml)`,why:'Verdünnt den Americano, ohne den Espresso zu verändern.',adj:{water:20}});
+  else out.push({t:`Ausbeute erhöhen (${f1(r.yield)} g → ${f1(r.yield+3)} g)`,why:'Ein längeres Verhältnis macht die Tasse weicher und leichter.',adj:{yield:3}});
+ }
+ if(T.has('trocken')){
+  out.push({t:'Kaffeemehl gleichmäßig verteilen und gerade tampen',why:'Trocken oder pelzig entsteht oft, wenn Wasser durch Kanäle im Puck schießt. Das ist keine Zahl, sondern Handgriff.',adj:null});
+  if(!fast)grindTo(-fin,'Etwas gröber mahlen','Weniger Widerstand senkt die Gefahr von Kanälen.');
+ }
+ if(T.has('flach')){
+  if(!fast&&!slow)tempTo(1,'Flach und ohne Aroma trotz passender Zeit kann auf zu wenig Extraktion deuten. Wärmeres Wasser löst mehr Aromastoffe.');
+  out.push({t:'Frische der Bohnen prüfen',why:'Aroma verfliegt mit der Zeit. Bohnen luftdicht, kühl und dunkel lagern und erst direkt vor dem Bezug mahlen.',adj:null});
+ }
+ const age=b?ageDays(b.roastDate):null;
+ if(age!=null&&age<7)out.push({t:`Bohnen sind erst ${age} Tage alt`,why:'Sehr frische Bohnen gasen stark aus und laufen unruhig. Faustregel: ab etwa einer Woche nach Röstung stabiler.',adj:null});
+ if(age!=null&&age>42)out.push({t:`Bohnen sind ${age} Tage alt`,why:'Ältere Bohnen verlieren Aroma und laufen schneller. Meist hilft feiner mahlen, auf Dauer frischere Bohnen.',adj:null});
+ if(!out.length)out.push({t:'Bitte auswählen, was nicht gepasst hat',why:'Dann kann ich eine gezielte Änderung vorschlagen.',adj:null});
+ const seen=new Set();return out.filter(o=>{const k=o.t;if(seen.has(k))return false;seen.add(k);return true});
+}
+function applyAdj(r,adj,s){
+ const n={...r};for(const[k,v]of Object.entries(adj))n[k]=(n[k]??0)+v;
+ n.grind=clamp(n.grind,s.gMin,s.gMax);
+ if(s.tempMode==='steps')n.temp=clamp(n.temp,1,s.tempSteps||3);
+ if(s.tempMode==='pid'&&n.temp!=null)n.temp=clamp(n.temp,s.tMin??88,s.tMax??96);
+ n.dose=clamp(n.dose,LIM.dose[0],LIM.dose[1]);n.yield=clamp(n.yield,LIM.yield[0],LIM.yield[1]);
+ for(const k in n)if(typeof n[k]==='number')n[k]=Math.round(n[k]*10)/10;
+ return n;
+}
+
+function renderHist(){
+ const fs=$('#f-setup').value,fb=$('#f-bean').value;
+ const L=S.shots.filter(x=>(!fs||x.setupId===fs)&&(!fb||x.beanId===fb)).sort((a,b)=>b.ts-a.ts);
+ if(!L.length){$('#hist').innerHTML='<p>Noch keine Bezüge. Auf „Bezug“ geht es los.</p>';return}
+ const tl=Object.fromEntries(TASTES);
+ $('#hist').innerHTML=`<table class="stack"><thead><tr><th>Datum</th><th>Setup</th><th>Zubereitung</th><th>Bohne</th><th>Dosis → Ausbeute</th><th>Zeit</th><th>Mahlgrad</th><th>Temp.</th><th>Urteil</th><th></th></tr></thead><tbody>${L.map(x=>{const s=setup(x.setupId),b=bean(x.beanId);return `<tr><td>${new Date(x.ts).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(s?.name||'gelöscht')}</td><td>${esc(METHODS[x.method]?.n||x.method)}</td><td>${esc(b?.name||'gelöscht')}</td><td>${f1(x.r.dose)} g → ${f1(x.r.yield)} g</td><td>${f1(x.r.time)} s</td><td>${f1(x.r.grind)}</td><td>${tempLabel(s,x.r.temp)}</td><td>${x.rating===1?'<span class="r1">Passt</span>':x.rating===-1?`<span class="r-1">Passt nicht</span>${x.tastes?.length?'<br><span class="small">'+x.tastes.map(t=>esc(tl[t]||t)).join(', ')+'</span>':''}`:'offen'}</td><td><button data-act="del-shot" data-id="${esc(x.id)}">Löschen</button></td></tr>`}).join('')}</tbody></table><p class="small">Die ersten Einträge sind Beispieldaten.</p>`;
+}
+
+function renderSetups(){
+ const inp=(s,k,l,t='text',x='')=>`<div><label for="s-${s.id}-${k}">${l}</label><input id="s-${s.id}-${k}" data-coll="setups" data-id="${esc(s.id)}" data-k="${k}" type="${t}" ${x} value="${esc(s[k])}"></div>`;
+ $('#setups').innerHTML=S.setups.map(s=>`<div class="card"><div class="fields">${inp(s,'name','Name (höchstens 40 Zeichen)','text','maxlength="40"')}${inp(s,'machine','Maschine')}${inp(s,'grinder','Mühle')}${inp(s,'dose','Standard-Dosis (g)','number','step="0.5"')}${inp(s,'gMin','Mahlgrad min','number')}${inp(s,'gMax','Mahlgrad max','number')}${inp(s,'gStep','Mahlgrad-Schritt','number','step="0.5"')}${inp(s,'eMin','Espresso-Bereich von','number')}${inp(s,'eMax','Espresso-Bereich bis','number')}${inp(s,'hardness','Wasserhärte (°dH)','number','step="0.5"')}
+ <div><label for="s-${s.id}-tm">Temperatur</label><select id="s-${s.id}-tm" data-coll="setups" data-id="${esc(s.id)}" data-k="tempMode">${Object.entries(TEMP).map(([k,l])=>`<option value="${k}"${s.tempMode===k?' selected':''}>${l}</option>`).join('')}</select></div>
+ ${s.tempMode==='steps'?inp(s,'tempSteps','Anzahl Stufen','number'):''}${s.tempMode==='pid'?inp(s,'tMin','Temperatur min (°C)','number','step="0.5"')+inp(s,'tMax','Temperatur max (°C)','number','step="0.5"'):''}
+ <div><label for="s-${s.id}-fl">Mahlgrad-Richtung</label><select id="s-${s.id}-fl" data-coll="setups" data-id="${esc(s.id)}" data-k="finerLower"><option value="1"${s.finerLower?' selected':''}>Kleinere Zahl = feiner</option><option value="0"${!s.finerLower?' selected':''}>Größere Zahl = feiner</option></select></div></div>
+ ${inp(s,'note','Notiz (bitte keine Namen von Personen)')}
+ <p class="err" id="err-${esc(s.id)}" role="alert"></p>
+ <div class="row"><button data-act="del" data-coll="setups" data-id="${esc(s.id)}">Setup löschen</button></div></div>`).join('');
+}
+function renderBeans(){
+ const inp=(b,k,l,t='text',x='')=>`<div><label for="b-${b.id}-${k}">${l}</label><input id="b-${b.id}-${k}" data-coll="beans" data-id="${esc(b.id)}" data-k="${k}" type="${t}" ${x} value="${esc(b[k])}"></div>`;
+ $('#beans').innerHTML=S.beans.map(b=>{const a=ageDays(b.roastDate);return `<div class="card"><div class="fields">${inp(b,'name','Name (höchstens 60 Zeichen)','text','maxlength="60"')}${inp(b,'roaster','Rösterei')}
+ <div><label for="b-${b.id}-roast">Röstgrad</label><select id="b-${b.id}-roast" data-coll="beans" data-id="${esc(b.id)}" data-k="roast">${['hell','mittel','dunkel'].map(r=>`<option${b.roast===r?' selected':''}>${r}</option>`).join('')}</select></div>
+ ${inp(b,'roastDate','Röstdatum','date')}</div>${inp(b,'note','Notiz (bitte keine Namen von Personen)')}
+ <p class="small">${a==null?'Röstdatum fehlt':`Geröstet vor ${a} Tagen`}</p>
+ <p class="err" id="err-${esc(b.id)}" role="alert"></p>
+ <div class="row"><button data-act="del" data-coll="beans" data-id="${esc(b.id)}">Bohne löschen</button></div></div>`}).join('');
+}
+
+function route(){
+ const v=(location.hash||'#bezug').slice(1);const views=['bezug','verlauf','setups','bohnen'];const cv=views.includes(v)?v:'bezug';
+ views.forEach(n=>{$('#v-'+n).hidden=n!==cv;document.querySelector(`nav a[href="#${n}"]`).toggleAttribute('aria-current',n===cv);if(n===cv)document.querySelector(`nav a[href="#${n}"]`).setAttribute('aria-current','page')});
+ fillPickers();
+ if(cv==='bezug'){renderBezug();renderRate()}
+ if(cv==='verlauf')renderHist();
+ if(cv==='setups')renderSetups();
+ if(cv==='bohnen')renderBeans();
+}
+
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='p-setup'||t.id==='p-method'||t.id==='p-bean'){cur={setupId:$('#p-setup').value,method:$('#p-method').value,beanId:$('#p-bean').value};lastShot=null;picked.clear();choice=null;renderBezug();renderRate();return}
+ if(t.id==='f-setup'||t.id==='f-bean'){renderHist();return}
+ if(t.name==='sg'){choice=+t.value;return}
+ if(t.dataset.coll){
+  const o=S[t.dataset.coll].find(x=>x.id===t.dataset.id);if(!o)return;
+  const k=t.dataset.k,c=t.dataset.coll;let v=t.value;
+  if(k==='finerLower')v=v==='1';else if(t.type==='number')v=num(v);
+  const msg=checkField(c,o,k,v),box=$('#err-'+CSS.escape(o.id));
+  if(msg){t.setAttribute('aria-invalid','true');if(box)box.textContent=msg;t.value=o[k]??'';return}
+  t.removeAttribute('aria-invalid');if(box)box.textContent='';
+  o[k]=v;save();
+  if(k==='tempMode'||k==='roastDate')t.dataset.coll==='setups'?renderSetups():renderBeans();
+ }
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.closest('#actual')&&t.dataset.k&&draft){draft[t.dataset.k]=num(t.value);updateLive()}});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-act]');if(!b)return;const a=b.dataset.act;
+ if(a==='timer'){tStart==null?startTimer():stopTimer(true);return}
+ if(a==='target'){const v=targetYield();if(v!=null){draft.yield=v;$('#a-yield').value=v;updateLive()}return}
+ if(a==='finish'){stopTimer(true);
+  const r={...draft},errs=checkShot(r);
+  for(const i of document.querySelectorAll('#actual input'))i.removeAttribute('aria-invalid');
+  if(errs.length){for(const[k]of errs)$('#a-'+k)?.setAttribute('aria-invalid','true');alertMsg(errs.map(e=>e[1]).join(' '));$('#a-'+errs[0][0])?.focus();return}
+  alertMsg('');
+  lastShot={id:uid(),ts:Date.now(),...cur,r,rating:null,tastes:[]};S.shots.push(lastShot);save();picked.clear();choice=null;renderRate();$('#rate').scrollIntoView({behavior:'smooth',block:'nearest'});return}
+ if(a==='up'&&lastShot){lastShot.rating=1;lastShot.tastes=[];delete S.next[keyOf(lastShot)];save();renderRate();return}
+ if(a==='down'&&lastShot){lastShot.rating=-1;save();renderRate();return}
+ if(a==='taste'&&lastShot){const k=b.dataset.k;picked.has(k)?picked.delete(k):picked.add(k);lastShot.tastes=[...picked];choice=null;save();renderRate();return}
+ if(a==='apply'&&lastShot){
+  const L=suggest(lastShot),s=setup(lastShot.setupId),msg=$('#apply-msg');
+  if(choice==null||!L[choice]?.adj){msg.textContent='Bitte zuerst einen Vorschlag auswählen.';return}
+  S.next[keyOf(lastShot)]=applyAdj(lastShot.r,L[choice].adj,s);save();
+  msg.textContent='Gespeichert. Beim nächsten Bezug mit dieser Kombination startest du mit den geänderten Werten.';return}
+ if(a==='del-shot'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Wirklich löschen?';return}S.shots=S.shots.filter(x=>x.id!==b.dataset.id);save();renderHist();return}
+ if(a==='del'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Wirklich löschen?';return}const c=b.dataset.coll;S[c]=S[c].filter(x=>x.id!==b.dataset.id);save();c==='setups'?renderSetups():renderBeans();return}
+ if(a==='add-setup'){S.setups.push({id:'s-'+uid(),name:'Neues Setup',machine:'Maschine',grinder:'Mühle',gMin:1,gMax:40,gStep:1,finerLower:true,eMin:null,eMax:null,tempMode:'none',tempSteps:3,tMin:88,tMax:96,dose:16,hardness:'',note:''});save();renderSetups();return}
+ if(a==='add-bean'){S.beans.push({id:'b-'+uid(),name:'Neue Bohne',roaster:'',roast:'mittel',roastDate:'',note:''});save();renderBeans();return}
+ if(a==='export'){const j=JSON.stringify(S,null,1);$('#io').value=j;navigator.clipboard?.writeText(j).then(()=>io('Export in die Zwischenablage kopiert.'),()=>io('Export steht im Feld unten, bitte von Hand kopieren.'));return}
+ if(a==='import'){let d;try{d=JSON.parse($('#io').value)}catch(err){d=null}
+  if(!valid(d)){b.dataset.c='';b.textContent='Import übernehmen (ersetzt alles)';io('Das ist kein gültiger DediPro-Export.');return}
+  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Ersetzt alle Daten. Wirklich?';io(`Gültiger Export mit ${d.setups.length} Setups, ${d.beans.length} Bohnen und ${d.shots.length} Bezügen. Zum Ersetzen noch einmal klicken.`);return}
+  S=fix(d);save();lastShot=null;fillPickers();renderSetups();b.dataset.c='';b.textContent='Import übernehmen (ersetzt alles)';io('Import übernommen.');return}
+ if(a==='reset'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Alles ersetzen?';return}S=seed();save();lastShot=null;cur={setupId:'s-a',method:'espresso',beanId:'b-1'};fillPickers();renderSetups();io('Beispieldaten wiederhergestellt.');b.dataset.c='';b.textContent='Beispieldaten wiederherstellen';return}
+});
+function checkField(c,o,k,v){
+ const n={...o,[k]:v},int=x=>Number.isInteger(x);
+ if(k==='name'&&!String(v).trim())return 'Der Name darf nicht leer sein.';
+ if(k==='name'&&String(v).length>LIM.name[c])return `Der Name darf höchstens ${LIM.name[c]} Zeichen haben (eingegeben: ${String(v).length}).`;
+ if(c==='setups'){
+  if((k==='machine'||k==='grinder')&&!String(v).trim())return `${k==='machine'?'Maschine':'Mühle'} darf nicht leer sein.`;
+  if(k==='dose'&&(v==null||v<LIM.dose[0]||v>LIM.dose[1]))return `Die Standard-Dosis muss zwischen ${LIM.dose[0]} und ${LIM.dose[1]} g liegen.`;
+  if((k==='gMin'||k==='gMax')&&(v==null||!int(v)||n.gMin>=n.gMax))return 'Mahlgrad min und max müssen ganze Zahlen sein, min kleiner als max.';
+  if(k==='gStep'&&(v==null||v<=0))return 'Der Mahlgrad-Schritt muss größer als 0 sein.';
+  if((k==='eMin'||k==='eMax')&&v!=null&&(!int(v)||v<n.gMin||v>n.gMax||(n.eMin!=null&&n.eMax!=null&&n.eMin>=n.eMax)))return `Der Espresso-Bereich muss aus ganzen Zahlen innerhalb der Skala ${n.gMin}–${n.gMax} bestehen, „von“ kleiner als „bis“. Leer lassen für die ganze Skala.`;
+  if((k==='tMin'||k==='tMax')&&(v==null||n.tMin>=n.tMax||v<70||v>105))return 'Temperatur min und max müssen zwischen 70 und 105 °C liegen, min kleiner als max.';
+  if(k==='tempSteps'&&(v==null||!int(v)||v<2||v>10))return 'Die Anzahl der Stufen muss eine ganze Zahl zwischen 2 und 10 sein.';
+ }
+ if(c==='beans'&&k==='roastDate'&&v&&ageDays(v)<0)return 'Das Röstdatum darf nicht in der Zukunft liegen.';
+ return '';
+}
+function checkShot(r){
+ const s=setup(cur.setupId),M=METHODS[cur.method],e=[];
+ const rng=(k,lab,a,b,unit,int)=>{const v=r[k];if(v==null)e.push([k,`${lab} fehlt.`]);else if(v<a||v>b||(int&&!Number.isInteger(v)))e.push([k,int?`${lab} muss eine ganze Zahl von ${f1(a)} bis ${f1(b)}${unit} sein.`:`${lab} muss zwischen ${f1(a)} und ${f1(b)}${unit} liegen.`])};
+ rng('dose','Dosis',...LIM.dose,' g');rng('yield','Ausbeute',...LIM.yield,' g');rng('time','Zeit',...LIM.time,' s',true);
+ rng('grind','Mahlgrad',s.gMin,s.gMax,' (Skala des Setups)');
+ if(s.tempMode==='pid')rng('temp','Temperatur',s.tMin??88,s.tMax??96,' °C');
+ if(s.tempMode==='steps')rng('temp','Temperaturstufe',1,s.tempSteps||3,'',true);
+ if(M.water){rng('water','Wasser',1,500,' ml');rng('waterTemp','Wassertemperatur',1,100,' °C')}
+ return e;
+}
+function io(t){$('#io-msg').textContent=t}
+function alertMsg(t){let p=$('#act-msg');if(!p){p=document.createElement('p');p.id='act-msg';p.className='err';p.setAttribute('role','alert');$('#actual').appendChild(p)}p.textContent=t}
+window.addEventListener('hashchange',route);
+route();
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
